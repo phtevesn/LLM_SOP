@@ -1,8 +1,8 @@
 # This README covers each version and what each solves. 
 
 ## TODO
-  - not adjutsted in prompt, discussing to not prefix.length < 4 in table for memory and speed reasons
-  - discussing how big the instances can get and how running out of memory may be an issue
+- teach the agents better (v2.0)
+  - context on our history table
 
 ## Versions
 ### v2.0 
