@@ -1,7 +1,8 @@
 # This README covers each version and what each solves. 
 
 ## TODO
-  - focus on pruning techniques, main difference between different BnB algorithms
+  - not adjutsted in prompt, discussing to not prefix.length < 4 in table for memory and speed reasons
+  - discussing how big the instances can get and how running out of memory may be an issue
 
 ## Versions
 ### v2.0 

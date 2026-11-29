@@ -3,22 +3,39 @@ Attached is a program that solves instances of the Sequential Ordering Problem
 I want you to modify this program such that the current dominance/transposition table pruning technique is removed 
 from the current algorithm and implement this History Based Domination technique that is described below. 
 
-History Based Domination 
-This technique works by storing the prefixes and the cost at that prefix of different paths into a table. 
-When exploring a path, if that current tree node is similar to a tree node stored in the history table, by 
-comparing the cost of the current tree node and the old tree node we may be able to prune the currently explored
-path if the current cost is more. With additional pruning, this should decrease the amount of time it takes 
-to find the optimal solution to the sequeuntial ordering problem instances. 
+History-Based Domination (and History Utilization)
+This technique works by storing information about previously visited tree nodes (solved sub-problems) 
+in a history table during branch-and-bound search. When exploring a path, if the current tree node is 
+similar to a node already stored in the history table, comparing their prefix costs and lower bounds allows 
+the algorithm to prune redundant sub-trees or directly construct better complete schedules without re-exploring
+the remaining nodes. With this additional pruning, the time required to find an optimal solution to Sequential 
+Ordering Problem (SOP) instances is significantly reduced.  
 
-A tree node is similar if they have two attributes.
-    The same scheduled set of instructions
-    Both end with the same instruction
-So a History Table should be keyed by a set of instructions and the last instruction 
-    if the key at a node does not existing keep exploring, add to history table
-    if the current node has a cost greater than or equal to the cost stored in the history table, prune
-    if the current node has a cost less than the cost stored in the history table
-        possible_improvment = histNode.prefixCost - currentNode.prefixCost
-        required_improvement = histNode.lowerBound (History Node's Best total cost) - The Global Best Cost
-        if the possible_improvement <= required_improvmenet, prune 
-        else the current node is meaningfully better, and the history table can be updated. 
- 
+Two tree nodes are similar if they share two attributes:
+    The exact same set of scheduled instructions
+    The exact same last scheduled instruction   
+
+Because these two attributes match, the remaining unscheduled instructions and all precedence/transition 
+constraints below both nodes are identical guaranteeing that the optimal suffix cost is the same for both paths.  
+A History Table is keyed by (set of scheduled instructions, last instruction) and operates as follows:   
+    If the key does not exist in the table: Continue exploring the sub-tree. Once the sub-tree finishes exploring 
+        or is pruned by a Dynamic Lower Bound (DLB), store the node in the history table along with its prefix cost, 
+        total lower bound (DLB), and optimal suffix schedule (if one was found).
+    If currentNode.prefixCost >= histNode.prefixCost (History Domination): Prune the current branch, as it cannot 
+        lead to a better schedule than the history node.
+    If currentNode.prefixCost < histNode.prefixCost (History Utilization):
+        Calculate possible_improvement = histNode.prefixCost - currentNode.prefixCost.
+        Calculate required_improvement = histNode.DLB - bestCost (where histNode.DLB is the history node's best known 
+            total cost or lower bound, and bestCost is the global best cost).
+        If possible_improvement <= required_improvement: Prune the current branch, since the prefix savings are not 
+            enough to beat the global bestCost.
+        Else (the current node is meaningfully better): Update the history table entry with the current node's prefix 
+            and prefix cost.
+            If histNode has a stored optimal suffix schedule: Directly concatenate currentNode.prefix + histNode.suffix 
+                to form a new global best schedule, update bestCost and histNode.DLB, and prune further exploration below 
+                the current node.
+            If histNode does not have a stored suffix schedule: Continue exploring the sub-tree below the current node
+                to find the optimal suffix.
+
+Since there is no description on how to implement this in parallel you may choose how to implement it
+this history_based_domination technique in parallel in this parallel program.
