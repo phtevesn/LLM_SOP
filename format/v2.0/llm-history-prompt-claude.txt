@@ -1,0 +1,24 @@
+Attached is a program that solves instances of the Sequential Ordering Problem 
+
+I want you to modify this program such that the current dominance/transposition table pruning technique is removed 
+from the current algorithm and implement this History Based Domination technique that is described below. 
+
+History Based Domination 
+This technique works by storing the prefixes and the cost at that prefix of different paths into a table. 
+When exploring a path, if that current tree node is similar to a tree node stored in the history table, by 
+comparing the cost of the current tree node and the old tree node we may be able to prune the currently explored
+path if the current cost is more. With additional pruning, this should decrease the amount of time it takes 
+to find the optimal solution to the sequeuntial ordering problem instances. 
+
+A tree node is similar if they have two attributes.
+    The same scheduled set of instructions
+    Both end with the same instruction
+So a History Table should be keyed by a set of instructions and the last instruction 
+    if the key at a node does not existing keep exploring, add to history table
+    if the current node has a cost greater than or equal to the cost stored in the history table, prune
+    if the current node has a cost less than the cost stored in the history table
+        possible_improvment = histNode.prefixCost - currentNode.prefixCost
+        required_improvement = histNode.lowerBound (History Node's Best total cost) - The Global Best Cost
+        if the possible_improvement <= required_improvmenet, prune 
+        else the current node is meaningfully better, and the history table can be updated. 
+ 

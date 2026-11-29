@@ -1,0 +1,8 @@
+Attached is a program that solves instances of the Sequential Ordering Problem 
+
+I want you to modify this program such that the current dominance/transposition table pruning technique is removed 
+from the current algorithm and implement this History Based Domination pruning technique that is described under
+the attached file history_based_domination_desc.pdf. 
+
+Since there is no description on how to implement this in parallel you may choose how to implement it
+this history_based_domination technique in parallel in this parallel program.
