@@ -1,38 +1,47 @@
 #!/usr/bin/env python3
-"""Build and run the v1.5 Claude and Gemini SOP solvers.
-
-The instance list uses the v1.4 format: absolute directory lines select the
-directory for following instance stems, and ``.sop`` is added when omitted.
-Each solver is run once per instance with a 3600-second solver time limit and
-32 worker threads.
-"""
+"""Build and run the v1.5 Claude, Gemini, and ChatGPT SOP solvers."""
 
 from __future__ import annotations
 
 import argparse
 import csv
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 import shlex
 import shutil
 import subprocess
 import sys
-import tarfile
-import tempfile
 import time
 
 
-# This file is under scripts/v1.5/, so its repository root is two parents up.
 ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_INSTANCES = ROOT / "results" / "instances.txt"
+DEFAULT_INSTANCES = ROOT / "results" / "llm-env-resultsv1.5" / "instances2.txt"
 DEFAULT_OUTPUT = ROOT / "results" / "llm-env-resultsv1.5"
+CLAUDE_DIR = ROOT / "llm-algorithms" / "v1.5" / "v1.5-claude"
 GEMINI_DIR = ROOT / "llm-algorithms" / "v1.5" / "v1.5-gemini"
-CLAUDE_ARCHIVE = ROOT / "llm-algorithms" / "v1.5" / "v1.5-claude" / "sop_solver.tar.gz"
+CHATGPT_DIR = ROOT / "llm-algorithms" / "v1.5" / "v1.5-chatgpt"
 HEADER = ["Instance", "Instance Size", "Time", "Enumerated Nodes",
           "Best Cost", "Best Path", "Optimal"]
 
 
+@dataclass(frozen=True)
+class Solver:
+    name: str
+    source_root: Path
+    include_dir: Path | None
+    binary_name: str
+
+
+SOLVERS = (
+    Solver("claude", CLAUDE_DIR / "src", None, "sop_solver"),
+    Solver("gemini", GEMINI_DIR, None, "sop_solver"),
+    Solver("chatgpt", CHATGPT_DIR / "src", CHATGPT_DIR / "include", "sop_exact"),
+)
+
+
 def read_instances(path: Path) -> list[Path]:
+    """Read directory-switching instance lists and resolve every .sop file."""
     current_dir: Path | None = None
     instances: list[Path] = []
     errors: list[str] = []
@@ -84,35 +93,33 @@ def execute(command: list[str], cwd: Path, stdout: Path, stderr: Path,
     return status, code, time.monotonic() - started
 
 
-def build(compiler: str, sources: list[Path], binary: Path, log_dir: Path) -> bool:
-    command = [compiler, "-O3", "-march=native", "-std=c++17", "-pthread",
-               *map(str, sources), "-o", str(binary)]
-    status, code, _ = execute(command, ROOT, log_dir / "build.stdout.log",
-                              log_dir / "build.stderr.log", 600)
-    if status != "ok":
-        print(f"build failed (exit {code}); see {log_dir / 'build.stderr.log'}",
-              file=sys.stderr)
-        return False
-    return True
+def build_command(solver: Solver, compiler: str, binary: Path) -> list[str]:
+    command = [compiler, "-O3", "-march=native", "-std=c++17", "-pthread"]
+    if solver.include_dir is not None:
+        command += ["-I", str(solver.include_dir)]
+    sources = sorted(solver.source_root.glob("*.cpp"))
+    return command + [str(source) for source in sources] + ["-o", str(binary)]
 
 
-def extract_claude(destination: Path) -> Path:
-    with tarfile.open(CLAUDE_ARCHIVE, "r:gz") as archive:
-        archive.extractall(destination)
-    source_root = destination / "sop_solver"
-    if not source_root.is_dir():
-        raise ValueError(f"Claude archive has no sop_solver directory: {CLAUDE_ARCHIVE}")
-    return source_root
+def read_result(path: Path, instance: Path) -> list[str]:
+    with path.open(newline="") as stream:
+        rows = list(csv.reader(stream))
+    if len(rows) != 2 or rows[0] != HEADER or len(rows[1]) != len(HEADER):
+        raise ValueError(f"expected one standard CSV result in {path}")
+    if rows[1][0] != instance.name:
+        raise ValueError(f"result instance {rows[1][0]!r} does not match {instance.name!r}")
+    return rows[1]
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--instances", type=Path, default=DEFAULT_INSTANCES)
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT)
-    parser.add_argument("--time-limit", type=float, default=3600)
+    parser.add_argument("--time-limit", type=float, default=3600,
+                        help="solver timeout per instance in seconds")
     parser.add_argument("--threads", type=int, default=32)
     parser.add_argument("--timeout-grace", type=float, default=60,
-                        help="seconds allowed for process shutdown after the solver limit")
+                        help="extra seconds allowed for process shutdown")
     parser.add_argument("--compiler", default="g++")
     parser.add_argument("--dry-run", action="store_true",
                         help="validate inputs and print commands without compiling or running")
@@ -120,15 +127,20 @@ def main() -> int:
 
     if args.time_limit <= 0 or args.timeout_grace < 0:
         parser.error("--time-limit must be positive and --timeout-grace cannot be negative")
-    if not 1 <= args.threads <= 4096:
-        parser.error("--threads must be between 1 and 4096")
+    if not 1 <= args.threads <= 1024:
+        parser.error("--threads must be between 1 and 1024")
     compiler = shutil.which(args.compiler)
     if compiler is None:
         parser.error(f"C++ compiler not found: {args.compiler}")
     if not args.instances.is_file():
         parser.error(f"instance list not found: {args.instances.resolve()}")
-    if not GEMINI_DIR.is_dir() or not CLAUDE_ARCHIVE.is_file():
-        parser.error("missing v1.5 Gemini source directory or Claude source archive")
+    for solver in SOLVERS:
+        if not solver.source_root.is_dir():
+            parser.error(f"solver source directory not found: {solver.source_root}")
+        if not list(solver.source_root.glob("*.cpp")):
+            parser.error(f"no C++ sources found in: {solver.source_root}")
+        if solver.include_dir is not None and not solver.include_dir.is_dir():
+            parser.error(f"solver include directory not found: {solver.include_dir}")
 
     try:
         instances = read_instances(args.instances.resolve())
@@ -137,63 +149,66 @@ def main() -> int:
 
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
     run_dir = (args.output_dir / f"run-{stamp}").resolve()
-    print(f"{len(instances)} instances x 2 solvers; {args.threads} threads; "
+    print(f"{len(instances)} instances x 3 solvers; {args.threads} threads; "
           f"{args.time_limit:g}s solver limit")
     print(f"Results: {run_dir}", flush=True)
+
     if args.dry_run:
+        for solver in SOLVERS:
+            binary = run_dir / solver.name / solver.binary_name
+            print("BUILD", shlex.join(build_command(solver, compiler, binary)))
         return 0
 
     run_dir.mkdir(parents=True, exist_ok=False)
     (run_dir / "instances.txt").write_text("".join(f"{path}\n" for path in instances))
     failed = False
 
-    with tempfile.TemporaryDirectory(prefix="v1.5-claude-", dir=run_dir) as temp:
-        claude_root = extract_claude(Path(temp))
-        solver_specs = [
-            ("claude", claude_root, sorted((claude_root / "src").glob("*.cpp"))),
-            ("gemini", GEMINI_DIR, sorted(GEMINI_DIR.glob("*.cpp"))),
-        ]
-        for name, source_root, sources in solver_specs:
-            solver_dir = run_dir / name
-            solver_dir.mkdir()
-            binary = solver_dir / "sop_solver"
-            if not sources or not build(compiler, sources, binary, solver_dir):
-                failed = True
-                continue
+    for solver in SOLVERS:
+        solver_dir = run_dir / solver.name
+        solver_dir.mkdir()
+        binary = solver_dir / solver.binary_name
+        build = build_command(solver, compiler, binary)
+        print(f"[{solver.name}] building", flush=True)
+        status, code, _ = execute(
+            build, ROOT, solver_dir / "build.stdout.log",
+            solver_dir / "build.stderr.log", 600)
+        if status != "ok":
+            print(f"[{solver.name}] build failed (exit {code}); see "
+                  f"{solver_dir / 'build.stderr.log'}", file=sys.stderr)
+            failed = True
+            continue
 
-            aggregate_path = run_dir / f"{name}.csv"
-            with aggregate_path.open("w", newline="") as aggregate:
-                writer = csv.writer(aggregate)
-                writer.writerow(HEADER)
-                for index, instance in enumerate(instances, 1):
-                    prefix = solver_dir / f"{index:03d}-{instance.name}"
-                    output = Path(str(prefix) + ".csv")
-                    command = [str(binary), str(instance), "--time-limit", str(args.time_limit),
-                               "--threads", str(args.threads), "--output", str(output)]
-                    print(f"[{name}] {index}/{len(instances)}: {instance.name}", flush=True)
-                    status, code, elapsed = execute(
-                        command, ROOT, Path(str(prefix) + ".stdout.log"),
-                        Path(str(prefix) + ".stderr.log"),
-                        args.time_limit + args.timeout_grace)
-                    if status != "ok":
-                        print(f"[{name}] {instance.name}: {status} (exit {code}, "
-                              f"{elapsed:.1f}s)", file=sys.stderr)
-                        failed = True
-                        continue
-                    try:
-                        with output.open(newline="") as stream:
-                            rows = list(csv.reader(stream))
-                        if len(rows) != 2 or rows[0] != HEADER:
-                            raise ValueError("expected one standard CSV result")
-                        writer.writerow(rows[1])
-                        aggregate.flush()
-                    except (OSError, ValueError, csv.Error) as exc:
-                        print(f"[{name}] invalid output for {instance.name}: {exc}",
-                              file=sys.stderr)
-                        failed = True
+        with (run_dir / f"{solver.name}.csv").open("w", newline="") as aggregate:
+            writer = csv.writer(aggregate)
+            writer.writerow(HEADER)
+            for index, instance in enumerate(instances, 1):
+                prefix = solver_dir / f"{index:03d}-{instance.name}"
+                output = Path(str(prefix) + ".csv")
+                command = [str(binary), str(instance), "--time-limit", str(args.time_limit),
+                           "--threads", str(args.threads), "--output", str(output)]
+                print(f"[{solver.name}] {index}/{len(instances)}: {instance.name}", flush=True)
+                status, code, elapsed = execute(
+                    command, ROOT, Path(str(prefix) + ".stdout.log"),
+                    Path(str(prefix) + ".stderr.log"),
+                    args.time_limit + args.timeout_grace)
+                if status != "ok":
+                    print(f"[{solver.name}] {instance.name}: {status} (exit {code}, "
+                          f"{elapsed:.1f}s)", file=sys.stderr)
+                    failed = True
+                    continue
+                try:
+                    writer.writerow(read_result(output, instance))
+                    aggregate.flush()
+                except (OSError, ValueError, csv.Error) as exc:
+                    print(f"[{solver.name}] invalid output for {instance.name}: {exc}",
+                          file=sys.stderr)
+                    failed = True
 
     return 1 if failed else 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except KeyboardInterrupt:
+        raise SystemExit(130)

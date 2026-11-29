@@ -1,0 +1,7 @@
+History Based Domination 
+
+A tree node is similar if they have two attributes.
+ - The same scheduled set of instructions
+ - Both end with the same instruction
+
+ 
