@@ -6,6 +6,7 @@
 
 ## Versions
 ### v2.0 
+11/22/26 - current<br>
 **Models** <br>
 ChatGPT Astra 6 (Ultra), Claude Sonnet 5.5 (High) <br>
 **Description** <br>
@@ -15,9 +16,10 @@ of the programs created under v1.5. Each change will be expressed incrementally 
 For this first change we try to modify the programs created in v1.5 and adjust them such that they 
 integrate history domination without telling them how we have optimized utilizing history 
 domination in parallel. Earlier test on simply copying adding the published papers resulted in 
-regressions. As a result we will start integrating further changes one step at a time. Since only 
-ChatGPT and Claude were able to generate correct programs. They will be the only two continued to be 
-worked on. 
+regressions. As a result we will start integrating further changes one step at a time. For this scenario
+we will generate two, one with only the sections that explain history dominance, and a second that is 
+our own way of defining how history dominance works. Since only ChatGPT and Claude were able to generate 
+correct programs. They will be the only two continued to be worked on. 
 
 ### v1.5
 11/8/2026 - 11/22/26<br>
