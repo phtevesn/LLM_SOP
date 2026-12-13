@@ -5,10 +5,21 @@
   - discussing how big the instances can get and how running out of memory may be an issue
 
 ## Versions
-### v2.0 
-11/22/26 - current<br>
+
+### v2.1 
+12/6/26 - current<br>
 **Models** <br>
-ChatGPT Astra 6 (Ultra), Claude Sonnet 5.5 (High) <br>
+Claude Sonnet 5.5 (High) <br>
+**Description**
+The results from v2.0 improved results well however simply using splices of the paper gave better 
+results then our catered description. Before moving on to more algorithmic techniques we want to
+refine our description here so that we can know what aspects to add to our description for the best
+improvement. 
+
+### v2.0 
+11/22/26 - 12/6/26<br>
+**Models** <br>
+Claude Sonnet 5.5 (High) <br>
 **Description** <br>
 Starting from v2.x we begin working towards experimenting the best ways to educate the LLM's
 specific algorithmic techniques to improve the performance of their created SOP solver's as a result
@@ -18,8 +29,8 @@ integrate history domination without telling them how we have optimized utilizin
 domination in parallel. Earlier test on simply copying adding the published papers resulted in 
 regressions. As a result we will start integrating further changes one step at a time. For this scenario
 we will generate two, one with only the sections that explain history dominance, and a second that is 
-our own way of defining how history dominance works. Since only ChatGPT and Claude were able to generate 
-correct programs. They will be the only two continued to be worked on. 
+our own way of defining how history dominance works. Focusing on claude since we will have to cater
+towards Claude first.
 
 ### v1.5
 11/8/2026 - 11/22/26<br>
